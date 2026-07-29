@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import time
+from contextlib import nullcontext
 from itertools import cycle
+from pathlib import Path
 
 import torch
 
@@ -77,49 +79,80 @@ def fit(
     config: TrainConfig,
     log: bool = True,
     tokens_per_step_multiplier: int = 1,
+    profile_rank: int = 0,
 ) -> TrainResult:
     start_time = time.perf_counter()
     losses: list[float] = []
     step_metrics: list[StepMetrics] = []
     total_tokens = 0
     batches = cycle(dataloader)
+    profiler = _build_profiler(config, device)
 
-    for step in range(1, config.steps + 1):
-        batch = next(batches)
-        local_tokens = int(batch["input_ids"].numel())
-        global_tokens = local_tokens * tokens_per_step_multiplier
-        step_start = time.perf_counter()
-        step_result = timed_train_step(model, batch, optimizer, device)
-        step_elapsed = time.perf_counter() - step_start
-        losses.append(step_result.loss)
-        total_tokens += global_tokens
-        metrics = StepMetrics(
-            step=step,
-            loss=step_result.loss,
-            tokens=global_tokens,
-            forward_seconds=step_result.forward_seconds,
-            backward_seconds=step_result.backward_seconds,
-            optimizer_seconds=step_result.optimizer_seconds,
-            elapsed_seconds=step_elapsed,
-            tokens_per_second=global_tokens / max(step_elapsed, 1e-12),
-        )
-        step_metrics.append(metrics)
-        if log and config.log_every > 0 and step % config.log_every == 0:
-            print(
-                f"step={step:04d} loss={metrics.loss:.4f} "
-                f"tokens/s={metrics.tokens_per_second:.1f} "
-                f"fwd={metrics.forward_seconds:.3f}s "
-                f"bwd={metrics.backward_seconds:.3f}s "
-                f"opt={metrics.optimizer_seconds:.3f}s"
+    with profiler if profiler is not None else nullcontext() as active_profiler:
+        for step in range(1, config.steps + 1):
+            batch = next(batches)
+            local_tokens = int(batch["input_ids"].numel())
+            global_tokens = local_tokens * tokens_per_step_multiplier
+            step_start = time.perf_counter()
+            step_result = timed_train_step(model, batch, optimizer, device)
+            step_elapsed = time.perf_counter() - step_start
+            losses.append(step_result.loss)
+            total_tokens += global_tokens
+            metrics = StepMetrics(
+                step=step,
+                loss=step_result.loss,
+                tokens=global_tokens,
+                forward_seconds=step_result.forward_seconds,
+                backward_seconds=step_result.backward_seconds,
+                optimizer_seconds=step_result.optimizer_seconds,
+                elapsed_seconds=step_elapsed,
+                tokens_per_second=global_tokens / max(step_elapsed, 1e-12),
             )
+            step_metrics.append(metrics)
+            if active_profiler is not None:
+                active_profiler.step()
+            if log and config.log_every > 0 and step % config.log_every == 0:
+                print(
+                    f"step={step:04d} loss={metrics.loss:.4f} "
+                    f"tokens/s={metrics.tokens_per_second:.1f} "
+                    f"fwd={metrics.forward_seconds:.3f}s "
+                    f"bwd={metrics.backward_seconds:.3f}s "
+                    f"opt={metrics.optimizer_seconds:.3f}s"
+                )
 
     elapsed = time.perf_counter() - start_time
     memory = cuda_memory_mib()
     peak_memory_mib = None if memory is None else memory[1]
+    profile_trace_path = _export_profile_trace(profiler, config, profile_rank)
     return TrainResult(
         losses=losses,
         step_metrics=step_metrics,
         total_tokens=total_tokens,
         elapsed_seconds=elapsed,
         peak_memory_mib=peak_memory_mib,
+        profile_trace_path=profile_trace_path,
     )
+
+
+def _build_profiler(config: TrainConfig, device: torch.device):
+    if not config.profile:
+        return None
+    activities = [torch.profiler.ProfilerActivity.CPU]
+    if device.type == "cuda":
+        activities.append(torch.profiler.ProfilerActivity.CUDA)
+    return torch.profiler.profile(
+        activities=activities,
+        record_shapes=True,
+        profile_memory=True,
+        with_stack=False,
+    )
+
+
+def _export_profile_trace(profiler, config: TrainConfig, profile_rank: int) -> str | None:
+    if profiler is None:
+        return None
+    profile_dir = Path(config.profile_dir)
+    profile_dir.mkdir(parents=True, exist_ok=True)
+    trace_path = profile_dir / f"trace_rank{profile_rank}.json"
+    profiler.export_chrome_trace(str(trace_path))
+    return str(trace_path)

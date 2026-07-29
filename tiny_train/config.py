@@ -23,6 +23,8 @@ class TrainConfig:
     log_every: int = 1
     num_workers: int = 0
     full_finetune: bool = True
+    profile: bool = False
+    profile_dir: str = "runs/profiler"
 
     def __post_init__(self) -> None:
         if self.sequence_length <= 0:
@@ -45,3 +47,5 @@ class TrainConfig:
             raise ValueError(
                 "attn_implementation must be 'eager', 'sdpa', or 'flash_attention_2'."
             )
+        if not self.profile_dir:
+            raise ValueError("profile_dir must be non-empty.")

@@ -15,6 +15,8 @@ def test_train_config_defaults_target_qwen3_full_finetune():
     assert config.learning_rate == 1e-5
     assert config.weight_decay == 0.1
     assert config.attn_implementation == "eager"
+    assert config.profile is False
+    assert config.profile_dir == "runs/profiler"
 
 
 def test_train_config_rejects_invalid_positive_values():

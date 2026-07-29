@@ -22,6 +22,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--local-text-path", default=TrainConfig.local_text_path)
     parser.add_argument("--max-examples", type=int, default=TrainConfig.max_examples)
     parser.add_argument("--max-tokens", type=int, default=TrainConfig.max_tokens)
+    parser.add_argument("--profile", action="store_true")
+    parser.add_argument("--profile-dir", default=TrainConfig.profile_dir)
     return parser.parse_args(argv)
 
 
@@ -34,6 +36,8 @@ def config_from_args(args: argparse.Namespace) -> TrainConfig:
         local_text_path=args.local_text_path,
         max_examples=args.max_examples,
         max_tokens=args.max_tokens,
+        profile=args.profile,
+        profile_dir=args.profile_dir,
     )
 
 
@@ -118,6 +122,7 @@ def run_train(config: TrainConfig) -> None:
             config,
             log=context.is_main_process,
             tokens_per_step_multiplier=context.world_size,
+            profile_rank=context.rank,
         )
         if context.is_main_process:
             first_loss = result.losses[0]
@@ -141,6 +146,8 @@ def run_train(config: TrainConfig) -> None:
             print(f"avg optimizer seconds: {average_optimizer:.3f}")
             if result.peak_memory_mib is not None:
                 print(f"peak CUDA memory MiB: {result.peak_memory_mib:.1f}")
+            if result.profile_trace_path is not None:
+                print(f"profile trace: {result.profile_trace_path}")
     finally:
         cleanup_distributed()
 

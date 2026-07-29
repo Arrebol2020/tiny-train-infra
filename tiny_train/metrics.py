@@ -32,6 +32,7 @@ class TrainResult:
     total_tokens: int
     elapsed_seconds: float
     peak_memory_mib: float | None
+    profile_trace_path: str | None = None
 
 
 def cuda_memory_mib() -> tuple[float, float] | None:

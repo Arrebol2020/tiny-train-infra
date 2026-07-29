@@ -1,4 +1,5 @@
 import torch
+from pathlib import Path
 
 from tiny_train.config import TrainConfig
 from tiny_train.trainer import fit, timed_train_step, train_step
@@ -97,3 +98,22 @@ def test_fit_can_scale_token_count_for_distributed_world_size():
 
     assert result.total_tokens == 64
     assert result.step_metrics[0].tokens == 32
+
+
+def test_fit_can_write_cpu_profiler_trace(tmp_path):
+    model = TinyLM()
+    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-2)
+    config = TrainConfig(
+        sequence_length=4,
+        steps=1,
+        micro_batch_size=2,
+        max_tokens=32,
+        log_every=0,
+        profile=True,
+        profile_dir=str(tmp_path),
+    )
+
+    result = fit(model, [repeated_batch()], optimizer, torch.device("cpu"), config)
+
+    assert result.profile_trace_path is not None
+    assert Path(result.profile_trace_path).exists()

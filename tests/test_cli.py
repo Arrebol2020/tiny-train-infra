@@ -47,6 +47,22 @@ def test_config_from_args_accepts_local_text_path():
     assert config.max_tokens == 1024
 
 
+def test_config_from_args_accepts_profiler_options():
+    args = cli.parse_args(
+        [
+            "train",
+            "--profile",
+            "--profile-dir",
+            "/tmp/tiny-train-profile",
+        ]
+    )
+
+    config = cli.config_from_args(args)
+
+    assert config.profile is True
+    assert config.profile_dir == "/tmp/tiny-train-profile"
+
+
 def test_run_train_uses_cuda_and_full_training_path(monkeypatch):
     calls = []
 
@@ -78,7 +94,8 @@ def test_run_train_uses_cuda_and_full_training_path(monkeypatch):
         device,
         config,
         log=True,
-        tokens_per_step_multiplier=1: type(
+        tokens_per_step_multiplier=1,
+        profile_rank=0: type(
             "Result",
             (),
                 {
@@ -105,12 +122,13 @@ def test_run_train_uses_cuda_and_full_training_path(monkeypatch):
                             tokens_per_second=66.7,
                         ),
                     ],
-                    "total_tokens": 8,
-                    "elapsed_seconds": 0.1,
-                    "peak_memory_mib": None,
-            },
-        )(),
-    )
+                        "total_tokens": 8,
+                        "elapsed_seconds": 0.1,
+                        "peak_memory_mib": None,
+                        "profile_trace_path": None,
+                },
+            )(),
+        )
 
     cli.run_train(cli.TrainConfig(steps=2, sequence_length=4, max_tokens=32))
 
