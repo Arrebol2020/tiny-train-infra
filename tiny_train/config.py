@@ -19,6 +19,7 @@ class TrainConfig:
     weight_decay: float = 0.1
     seed: int = 1337
     dtype: str = "bf16"
+    attn_implementation: str = "eager"
     log_every: int = 1
     num_workers: int = 0
     full_finetune: bool = True
@@ -40,3 +41,7 @@ class TrainConfig:
             raise ValueError("weight_decay must be non-negative.")
         if self.dtype not in {"bf16", "fp32"}:
             raise ValueError("dtype must be either 'bf16' or 'fp32'.")
+        if self.attn_implementation not in {"eager", "sdpa", "flash_attention_2"}:
+            raise ValueError(
+                "attn_implementation must be 'eager', 'sdpa', or 'flash_attention_2'."
+            )

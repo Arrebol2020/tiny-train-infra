@@ -25,6 +25,7 @@ def load_model(
         model = AutoModelForCausalLM.from_pretrained(
             config.model_name,
             dtype=torch_dtype,
+            attn_implementation=config.attn_implementation,
         )
     except Exception as exc:
         raise RuntimeError(f"Failed to load model {config.model_name!r}.") from exc

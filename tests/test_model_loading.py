@@ -37,9 +37,10 @@ def test_load_tokenizer_sets_pad_token(monkeypatch):
 def test_load_model_keeps_all_parameters_trainable(monkeypatch):
     dummy = DummyCausalLM()
 
-    def fake_from_pretrained(model_name, dtype):
+    def fake_from_pretrained(model_name, dtype, attn_implementation):
         assert model_name == "Qwen/Qwen3-4B"
         assert dtype == torch.bfloat16
+        assert attn_implementation == "eager"
         return dummy
 
     monkeypatch.setattr(
