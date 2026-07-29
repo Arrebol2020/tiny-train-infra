@@ -10,13 +10,25 @@ class StepMetrics:
     step: int
     loss: float
     tokens: int
+    forward_seconds: float
+    backward_seconds: float
+    optimizer_seconds: float
     elapsed_seconds: float
     tokens_per_second: float
 
 
 @dataclass(frozen=True)
+class TrainStepResult:
+    loss: float
+    forward_seconds: float
+    backward_seconds: float
+    optimizer_seconds: float
+
+
+@dataclass(frozen=True)
 class TrainResult:
     losses: list[float]
+    step_metrics: list[StepMetrics]
     total_tokens: int
     elapsed_seconds: float
     peak_memory_mib: float | None

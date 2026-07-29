@@ -1,7 +1,7 @@
 import torch
 
 from tiny_train.config import TrainConfig
-from tiny_train.trainer import fit, train_step
+from tiny_train.trainer import fit, timed_train_step, train_step
 
 
 class TinyLM(torch.nn.Module):
@@ -42,6 +42,18 @@ def test_train_step_updates_at_least_one_parameter():
     )
 
 
+def test_timed_train_step_reports_phase_timings():
+    model = TinyLM()
+    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-2)
+
+    result = timed_train_step(model, repeated_batch(), optimizer, torch.device("cpu"))
+
+    assert result.loss > 0
+    assert result.forward_seconds >= 0
+    assert result.backward_seconds >= 0
+    assert result.optimizer_seconds >= 0
+
+
 def test_fit_collects_loss_and_token_metrics():
     model = TinyLM()
     optimizer = torch.optim.AdamW(model.parameters(), lr=1e-2)
@@ -55,8 +67,12 @@ def test_fit_collects_loss_and_token_metrics():
     result = fit(model, [repeated_batch()], optimizer, torch.device("cpu"), config)
 
     assert len(result.losses) == 3
+    assert len(result.step_metrics) == 3
     assert result.total_tokens == 24
     assert result.elapsed_seconds >= 0
+    assert result.step_metrics[0].forward_seconds >= 0
+    assert result.step_metrics[0].backward_seconds >= 0
+    assert result.step_metrics[0].optimizer_seconds >= 0
 
 
 def test_fit_can_scale_token_count_for_distributed_world_size():
@@ -80,3 +96,4 @@ def test_fit_can_scale_token_count_for_distributed_world_size():
     )
 
     assert result.total_tokens == 64
+    assert result.step_metrics[0].tokens == 32

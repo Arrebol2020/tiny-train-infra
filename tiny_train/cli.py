@@ -123,10 +123,22 @@ def run_train(config: TrainConfig) -> None:
             first_loss = result.losses[0]
             final_loss = result.losses[-1]
             tokens_per_second = result.total_tokens / max(result.elapsed_seconds, 1e-12)
+            average_forward = sum(
+                metrics.forward_seconds for metrics in result.step_metrics
+            ) / len(result.step_metrics)
+            average_backward = sum(
+                metrics.backward_seconds for metrics in result.step_metrics
+            ) / len(result.step_metrics)
+            average_optimizer = sum(
+                metrics.optimizer_seconds for metrics in result.step_metrics
+            ) / len(result.step_metrics)
             print(f"first loss: {first_loss:.4f}")
             print(f"final loss: {final_loss:.4f}")
             print(f"elapsed seconds: {result.elapsed_seconds:.2f}")
             print(f"tokens/s: {tokens_per_second:.1f}")
+            print(f"avg forward seconds: {average_forward:.3f}")
+            print(f"avg backward seconds: {average_backward:.3f}")
+            print(f"avg optimizer seconds: {average_optimizer:.3f}")
             if result.peak_memory_mib is not None:
                 print(f"peak CUDA memory MiB: {result.peak_memory_mib:.1f}")
     finally:

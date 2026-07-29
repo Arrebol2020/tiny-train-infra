@@ -1,6 +1,7 @@
 import torch
 
 from tiny_train import cli
+from tiny_train.metrics import StepMetrics
 
 
 def test_config_from_args_overrides_core_training_values():
@@ -80,11 +81,33 @@ def test_run_train_uses_cuda_and_full_training_path(monkeypatch):
         tokens_per_step_multiplier=1: type(
             "Result",
             (),
-            {
-                "losses": [1.0, 0.5],
-                "total_tokens": 8,
-                "elapsed_seconds": 0.1,
-                "peak_memory_mib": None,
+                {
+                    "losses": [1.0, 0.5],
+                    "step_metrics": [
+                        StepMetrics(
+                            step=1,
+                            loss=1.0,
+                            tokens=4,
+                            forward_seconds=0.01,
+                            backward_seconds=0.02,
+                            optimizer_seconds=0.03,
+                            elapsed_seconds=0.06,
+                            tokens_per_second=66.7,
+                        ),
+                        StepMetrics(
+                            step=2,
+                            loss=0.5,
+                            tokens=4,
+                            forward_seconds=0.01,
+                            backward_seconds=0.02,
+                            optimizer_seconds=0.03,
+                            elapsed_seconds=0.06,
+                            tokens_per_second=66.7,
+                        ),
+                    ],
+                    "total_tokens": 8,
+                    "elapsed_seconds": 0.1,
+                    "peak_memory_mib": None,
             },
         )(),
     )
