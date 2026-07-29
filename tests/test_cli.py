@@ -55,7 +55,11 @@ def test_run_train_uses_cuda_and_full_training_path(monkeypatch):
     monkeypatch.setattr(cli, "load_tokenizer", lambda model_name: object())
     monkeypatch.setattr(cli, "load_texts", lambda config: ["1 2 3 4 5"])
     monkeypatch.setattr(cli, "CausalTokenDataset", lambda **kwargs: [kwargs])
-    monkeypatch.setattr(cli, "build_dataloader", lambda dataset, config: [dataset[0]])
+    monkeypatch.setattr(
+        cli,
+        "build_dataloader",
+        lambda dataset, config, shuffle=True, sampler=None: [dataset[0]],
+    )
 
     class DummyModel(torch.nn.Module):
         def __init__(self):
@@ -67,7 +71,13 @@ def test_run_train_uses_cuda_and_full_training_path(monkeypatch):
     monkeypatch.setattr(
         cli,
         "fit",
-        lambda model, dataloader, optimizer, device, config: type(
+        lambda model,
+        dataloader,
+        optimizer,
+        device,
+        config,
+        log=True,
+        tokens_per_step_multiplier=1: type(
             "Result",
             (),
             {

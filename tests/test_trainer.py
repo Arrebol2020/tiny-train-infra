@@ -57,3 +57,26 @@ def test_fit_collects_loss_and_token_metrics():
     assert len(result.losses) == 3
     assert result.total_tokens == 24
     assert result.elapsed_seconds >= 0
+
+
+def test_fit_can_scale_token_count_for_distributed_world_size():
+    model = TinyLM()
+    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-2)
+    config = TrainConfig(
+        sequence_length=4,
+        steps=2,
+        micro_batch_size=2,
+        max_tokens=32,
+        log_every=0,
+    )
+
+    result = fit(
+        model,
+        [repeated_batch()],
+        optimizer,
+        torch.device("cpu"),
+        config,
+        tokens_per_step_multiplier=4,
+    )
+
+    assert result.total_tokens == 64

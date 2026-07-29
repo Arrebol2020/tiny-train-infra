@@ -98,10 +98,12 @@ def build_dataloader(
     dataset: Dataset,
     config: TrainConfig,
     shuffle: bool = True,
+    sampler=None,
 ) -> DataLoader:
     return DataLoader(
         dataset,
         batch_size=config.micro_batch_size,
-        shuffle=shuffle,
+        shuffle=shuffle if sampler is None else False,
+        sampler=sampler,
         num_workers=config.num_workers,
     )

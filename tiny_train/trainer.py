@@ -42,6 +42,8 @@ def fit(
     optimizer: torch.optim.Optimizer,
     device: torch.device,
     config: TrainConfig,
+    log: bool = True,
+    tokens_per_step_multiplier: int = 1,
 ) -> TrainResult:
     start_time = time.perf_counter()
     losses: list[float] = []
@@ -55,9 +57,11 @@ def fit(
         loss = train_step(model, batch, optimizer, device)
         step_elapsed = time.perf_counter() - step_start
         losses.append(loss)
-        total_tokens += tokens
-        if config.log_every > 0 and step % config.log_every == 0:
-            tokens_per_second = tokens / max(step_elapsed, 1e-12)
+        total_tokens += tokens * tokens_per_step_multiplier
+        if log and config.log_every > 0 and step % config.log_every == 0:
+            tokens_per_second = (
+                tokens * tokens_per_step_multiplier / max(step_elapsed, 1e-12)
+            )
             print(f"step={step:04d} loss={loss:.4f} tokens/s={tokens_per_second:.1f}")
 
     elapsed = time.perf_counter() - start_time

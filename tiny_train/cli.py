@@ -6,6 +6,7 @@ import torch
 
 from tiny_train.config import TrainConfig
 from tiny_train.data import CausalTokenDataset, build_dataloader, load_texts
+from tiny_train.distributed import cleanup_distributed, setup_distributed
 from tiny_train.model import count_trainable_parameters, load_model, load_tokenizer
 from tiny_train.trainer import fit
 from tiny_train.utils import environment_lines, require_cuda, resolve_dtype, set_seed
@@ -60,36 +61,76 @@ def run_data(config: TrainConfig) -> None:
 
 
 def run_train(config: TrainConfig) -> None:
-    device = require_cuda()
+    context = setup_distributed()
+    device = context.device if context.is_distributed else require_cuda()
     torch_dtype = resolve_dtype(config.dtype, device)
-    set_seed(config.seed)
-    tokenizer = load_tokenizer(config.model_name)
-    texts = load_texts(config)
-    dataset = CausalTokenDataset(
-        texts=texts,
-        tokenizer=tokenizer,
-        sequence_length=config.sequence_length,
-        max_tokens=config.max_tokens,
-    )
-    dataloader = build_dataloader(dataset, config)
-    model = load_model(config, device=device, torch_dtype=torch_dtype)
-    optimizer = torch.optim.AdamW(
-        model.parameters(),
-        lr=config.learning_rate,
-        weight_decay=config.weight_decay,
-    )
-    print(f"trainable parameters: {count_trainable_parameters(model):,}")
-    print(f"dataset windows: {len(dataset)}")
-    result = fit(model, dataloader, optimizer, device, config)
-    first_loss = result.losses[0]
-    final_loss = result.losses[-1]
-    tokens_per_second = result.total_tokens / max(result.elapsed_seconds, 1e-12)
-    print(f"first loss: {first_loss:.4f}")
-    print(f"final loss: {final_loss:.4f}")
-    print(f"elapsed seconds: {result.elapsed_seconds:.2f}")
-    print(f"tokens/s: {tokens_per_second:.1f}")
-    if result.peak_memory_mib is not None:
-        print(f"peak CUDA memory MiB: {result.peak_memory_mib:.1f}")
+    set_seed(config.seed + context.rank)
+    try:
+        tokenizer = load_tokenizer(config.model_name)
+        texts = load_texts(config)
+        dataset = CausalTokenDataset(
+            texts=texts,
+            tokenizer=tokenizer,
+            sequence_length=config.sequence_length,
+            max_tokens=config.max_tokens,
+        )
+        sampler = None
+        if context.is_distributed:
+            sampler = torch.utils.data.DistributedSampler(
+                dataset,
+                num_replicas=context.world_size,
+                rank=context.rank,
+                shuffle=True,
+                drop_last=False,
+            )
+        dataloader = build_dataloader(
+            dataset,
+            config,
+            shuffle=sampler is None,
+            sampler=sampler,
+        )
+        model = load_model(config, device=device, torch_dtype=torch_dtype)
+        trainable_parameters = count_trainable_parameters(model)
+        if context.is_distributed:
+            model = torch.nn.parallel.DistributedDataParallel(
+                model,
+                device_ids=[context.local_rank],
+            )
+        optimizer = torch.optim.AdamW(
+            model.parameters(),
+            lr=config.learning_rate,
+            weight_decay=config.weight_decay,
+        )
+        if context.is_main_process:
+            mode = (
+                f"ddp world_size={context.world_size}"
+                if context.is_distributed
+                else "single process"
+            )
+            print(f"mode: {mode}")
+            print(f"trainable parameters: {trainable_parameters:,}")
+            print(f"dataset windows: {len(dataset)}")
+        result = fit(
+            model,
+            dataloader,
+            optimizer,
+            device,
+            config,
+            log=context.is_main_process,
+            tokens_per_step_multiplier=context.world_size,
+        )
+        if context.is_main_process:
+            first_loss = result.losses[0]
+            final_loss = result.losses[-1]
+            tokens_per_second = result.total_tokens / max(result.elapsed_seconds, 1e-12)
+            print(f"first loss: {first_loss:.4f}")
+            print(f"final loss: {final_loss:.4f}")
+            print(f"elapsed seconds: {result.elapsed_seconds:.2f}")
+            print(f"tokens/s: {tokens_per_second:.1f}")
+            if result.peak_memory_mib is not None:
+                print(f"peak CUDA memory MiB: {result.peak_memory_mib:.1f}")
+    finally:
+        cleanup_distributed()
 
 
 def main(argv: list[str] | None = None) -> None:

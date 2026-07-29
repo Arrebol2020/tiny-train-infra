@@ -48,6 +48,20 @@ def test_build_dataloader_returns_batch_dict():
     assert batch["labels"].shape == (2, 3)
 
 
+def test_build_dataloader_accepts_sampler():
+    config = TrainConfig(sequence_length=3, micro_batch_size=2, max_tokens=32)
+    dataset = CausalTokenDataset(
+        ["1 2 3 4 5 6 7 8"],
+        FakeTokenizer(),
+        sequence_length=3,
+    )
+    sampler = torch.utils.data.SequentialSampler(dataset)
+
+    dataloader = build_dataloader(dataset, config, shuffle=False, sampler=sampler)
+
+    assert dataloader.sampler is sampler
+
+
 def test_load_hf_texts_uses_streaming_and_takes_only_requested_examples():
     calls = []
 
