@@ -1,5 +1,6 @@
 import torch
 
+from tiny_train import data as data_lib
 from tiny_train.config import TrainConfig
 from tiny_train.data import CausalTokenDataset, build_causal_example, build_dataloader
 
@@ -45,3 +46,18 @@ def test_build_dataloader_returns_batch_dict():
     assert set(batch) == {"input_ids", "labels"}
     assert batch["input_ids"].shape == (2, 3)
     assert batch["labels"].shape == (2, 3)
+
+
+def test_load_hf_texts_uses_streaming_and_takes_only_requested_examples():
+    calls = []
+
+    def fake_load_dataset(name, split, streaming):
+        calls.append((name, split, streaming))
+        return iter([{"text": "alpha"}, {"text": "beta"}, {"text": "gamma"}])
+
+    config = TrainConfig(max_examples=2)
+
+    texts = data_lib.load_hf_texts(config, fake_load_dataset)
+
+    assert texts == ["alpha", "beta"]
+    assert calls == [("roneneldan/TinyStories", "train", True)]

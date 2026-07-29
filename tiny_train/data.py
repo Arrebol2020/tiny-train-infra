@@ -75,12 +75,23 @@ def load_texts(config: TrainConfig) -> list[str]:
     try:
         from datasets import load_dataset
 
-        dataset = load_dataset(config.dataset_name, split=config.dataset_split)
+        return load_hf_texts(config, load_dataset)
     except Exception as exc:
         raise RuntimeError(f"Failed to load dataset {config.dataset_name!r}.") from exc
 
-    count = min(config.max_examples, len(dataset))
-    return [str(dataset[index][config.text_field]) for index in range(count)]
+
+def load_hf_texts(config: TrainConfig, load_dataset_fn) -> list[str]:
+    dataset = load_dataset_fn(
+        config.dataset_name,
+        split=config.dataset_split,
+        streaming=True,
+    )
+    texts: list[str] = []
+    for row in dataset:
+        texts.append(str(row[config.text_field]))
+        if len(texts) >= config.max_examples:
+            break
+    return texts
 
 
 def build_dataloader(

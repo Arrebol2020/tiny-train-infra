@@ -2,8 +2,13 @@ from __future__ import annotations
 
 import argparse
 
+import torch
+
 from tiny_train.config import TrainConfig
-from tiny_train.utils import environment_lines
+from tiny_train.data import CausalTokenDataset, build_dataloader, load_texts
+from tiny_train.model import count_trainable_parameters, load_model, load_tokenizer
+from tiny_train.trainer import fit
+from tiny_train.utils import environment_lines, require_cuda, resolve_dtype, set_seed
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -30,10 +35,67 @@ def run_env(config: TrainConfig) -> None:
         print(line)
 
 
+def run_data(config: TrainConfig) -> None:
+    tokenizer = load_tokenizer(config.model_name)
+    texts = load_texts(config)
+    dataset = CausalTokenDataset(
+        texts=texts,
+        tokenizer=tokenizer,
+        sequence_length=config.sequence_length,
+        max_tokens=config.max_tokens,
+    )
+    first = dataset[0]
+    print(f"text examples: {len(texts)}")
+    print(f"dataset windows: {len(dataset)}")
+    print(f"input_ids shape: {tuple(first['input_ids'].shape)}")
+    print(f"labels shape: {tuple(first['labels'].shape)}")
+    print(f"first input ids: {first['input_ids'][:16].tolist()}")
+    print(f"first label ids: {first['labels'][:16].tolist()}")
+
+
+def run_train(config: TrainConfig) -> None:
+    device = require_cuda()
+    torch_dtype = resolve_dtype(config.dtype, device)
+    set_seed(config.seed)
+    tokenizer = load_tokenizer(config.model_name)
+    texts = load_texts(config)
+    dataset = CausalTokenDataset(
+        texts=texts,
+        tokenizer=tokenizer,
+        sequence_length=config.sequence_length,
+        max_tokens=config.max_tokens,
+    )
+    dataloader = build_dataloader(dataset, config)
+    model = load_model(config, device=device, torch_dtype=torch_dtype)
+    optimizer = torch.optim.AdamW(
+        model.parameters(),
+        lr=config.learning_rate,
+        weight_decay=config.weight_decay,
+    )
+    print(f"trainable parameters: {count_trainable_parameters(model):,}")
+    print(f"dataset windows: {len(dataset)}")
+    result = fit(model, dataloader, optimizer, device, config)
+    first_loss = result.losses[0]
+    final_loss = result.losses[-1]
+    tokens_per_second = result.total_tokens / max(result.elapsed_seconds, 1e-12)
+    print(f"first loss: {first_loss:.4f}")
+    print(f"final loss: {final_loss:.4f}")
+    print(f"elapsed seconds: {result.elapsed_seconds:.2f}")
+    print(f"tokens/s: {tokens_per_second:.1f}")
+    if result.peak_memory_mib is not None:
+        print(f"peak CUDA memory MiB: {result.peak_memory_mib:.1f}")
+
+
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     config = config_from_args(args)
     if args.stage == "env":
         run_env(config)
+        return
+    if args.stage == "data":
+        run_data(config)
+        return
+    if args.stage == "train":
+        run_train(config)
         return
     raise NotImplementedError(f"Stage {args.stage!r} is not implemented yet.")
