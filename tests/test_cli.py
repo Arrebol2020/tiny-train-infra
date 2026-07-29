@@ -26,6 +26,26 @@ def test_config_from_args_overrides_core_training_values():
     assert config.micro_batch_size == 2
 
 
+def test_config_from_args_accepts_local_text_path():
+    args = cli.parse_args(
+        [
+            "train",
+            "--local-text-path",
+            "/tmp/smoke.txt",
+            "--max-examples",
+            "4",
+            "--max-tokens",
+            "1024",
+        ]
+    )
+
+    config = cli.config_from_args(args)
+
+    assert config.local_text_path == "/tmp/smoke.txt"
+    assert config.max_examples == 4
+    assert config.max_tokens == 1024
+
+
 def test_run_train_uses_cuda_and_full_training_path(monkeypatch):
     calls = []
 

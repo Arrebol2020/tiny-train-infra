@@ -18,6 +18,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--steps", type=int, default=TrainConfig.steps)
     parser.add_argument("--sequence-length", type=int, default=TrainConfig.sequence_length)
     parser.add_argument("--micro-batch-size", type=int, default=TrainConfig.micro_batch_size)
+    parser.add_argument("--local-text-path", default=TrainConfig.local_text_path)
+    parser.add_argument("--max-examples", type=int, default=TrainConfig.max_examples)
+    parser.add_argument("--max-tokens", type=int, default=TrainConfig.max_tokens)
     return parser.parse_args(argv)
 
 
@@ -27,6 +30,9 @@ def config_from_args(args: argparse.Namespace) -> TrainConfig:
         steps=args.steps,
         sequence_length=args.sequence_length,
         micro_batch_size=args.micro_batch_size,
+        local_text_path=args.local_text_path,
+        max_examples=args.max_examples,
+        max_tokens=args.max_tokens,
     )
 
 
